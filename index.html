@@ -393,8 +393,9 @@
                             maxRotation: 0,
                             autoSkip: true,
                             maxTicksLimit: 6,
-                            callback: function(value, index) {
-                                return feedsData[index] ? formatAxisLabel(feedsData[index].created_at) : '';
+                            callback: function(value) {
+                                const rawLabel = this.getLabelForValue(value);
+                                return rawLabel ? formatAxisLabel(rawLabel) : '';
                             }
                         }
                     },
@@ -409,13 +410,13 @@
 
     function getApiParams() {
         switch (currentPeriod) {
-            case '24h':  return 'results=24';
-            case '3d':   return 'results=72';
-            case '7d':   return 'results=168';
-            case '14d':  return 'results=336';
-            case '30d':  return 'results=720';
+            case '24h':  return 'days=1';
+            case '3d':   return 'days=3';
+            case '7d':   return 'days=7';
+            case '14d':  return 'days=14';
+            case '30d':  return 'days=30';
             case '365d': return 'days=365&average=1440'; // Denní průměr za poslední rok
-            default:     return 'results=336';
+            default:     return 'days=14';
         }
     }
 
