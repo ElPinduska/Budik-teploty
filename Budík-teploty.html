@@ -1,0 +1,340 @@
+
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Budík – Teploty (14 dní)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --indoor: #ef4444;
+            --outdoor: #38bdf8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            overscroll-behavior-y: contain;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        h1 { font-size: 1.1rem; font-weight: 600; }
+        button {
+            background: var(--card);
+            color: var(--text);
+            border: 1px solid #334155;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            cursor: pointer;
+        }
+        button:active { background: #334155; }
+        
+        /* Horní informační panel pro odečet prstem */
+        .readout {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 12px;
+            border: 1px solid #334155;
+        }
+        .readout-time {
+            font-size: 0.9rem;
+            color: var(--muted);
+            margin-bottom: 8px;
+            text-align: center;
+            font-weight: 500;
+        }
+        .readout-values {
+            display: flex;
+            justify-content: space-around;
+            gap: 10px;
+        }
+        .val-box {
+            text-align: center;
+            flex: 1;
+            padding: 6px;
+            border-radius: 8px;
+            background: rgba(15, 23, 42, 0.5);
+        }
+        .val-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+        .val-num { font-size: 1.5rem; font-weight: 700; margin-top: 2px; }
+        .indoor-color { color: var(--indoor); }
+        .outdoor-color { color: var(--outdoor); }
+
+        /* Kontejnery pro grafy */
+        .chart-card {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 10px;
+            margin-bottom: 12px;
+            border: 1px solid #334155;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 220px;
+        }
+        .chart-title {
+            font-size: 0.85rem;
+            color: var(--muted);
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .canvas-wrap {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            touch-action: pan-y; /* Povolí svislé posouvání, ale vodorovné táhnutí nechá grafu */
+        }
+        .error {
+            color: #fca5a5;
+            background: #450a0a;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            margin-bottom: 10px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Budík – historie teplot</h1>
+        <button onclick="loadData()">Obnovit</button>
+    </div>
+
+    <div id="errorBox" class="error"></div>
+
+    <!-- Pevný panel nahoře, kde se mění hodnoty při tažení prstem -->
+    <div class="readout">
+        <div class="readout-time" id="selectedTime">Načítám data...</div>
+        <div class="readout-values">
+            <div class="val-box">
+                <div class="val-label">Doma</div>
+                <div class="val-num indoor-color" id="valIndoor">-- °C</div>
+            </div>
+            <div class="val-box">
+                <div class="val-label">Venku</div>
+                <div class="val-num outdoor-color" id="valOutdoor">-- °C</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Graf Doma -->
+    <div class="chart-card">
+        <div class="chart-title">
+            <span>Teplota Doma (14 dní)</span>
+            <span id="rangeIndoor"></span>
+        </div>
+        <div class="canvas-wrap">
+            <canvas id="chartIndoor"></canvas>
+        </div>
+    </div>
+
+    <!-- Graf Venku -->
+    <div class="chart-card">
+        <div class="chart-title">
+            <span>Teplota Venku (14 dní)</span>
+            <span id="rangeOutdoor"></span>
+        </div>
+        <div class="canvas-wrap">
+            <canvas id="chartOutdoor"></canvas>
+        </div>
+    </div>
+
+<script>
+    // ================= NASTAVENÍ =================
+    const CHANNEL_ID = '3466220';
+    const READ_API_KEY = '88ZP72JXCFW5J0Z2'.trim(); // Najdete v ThingSpeak -> API Keys -> Read API Key
+    const RESULTS = 336; // 14 dní * 24 hodin
+    // =============================================
+
+    let chartIn = null;
+    let chartOut = null;
+    let feedsData = [];
+
+    // Plugin pro svislou vodicí čáru při tažení prstem
+    const verticalLinePlugin = {
+        id: 'verticalLine',
+        afterDraw: (chart) => {
+            if (chart.tooltip?._active?.length) {
+                const activePoint = chart.tooltip._active[0];
+                const ctx = chart.ctx;
+                const x = activePoint.element.x;
+                const topY = chart.scales.y.top;
+                const bottomY = chart.scales.y.bottom;
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(x, topY);
+                ctx.lineTo(x, bottomY);
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                ctx.setLineDash([4, 4]);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+    };
+    Chart.register(verticalLinePlugin);
+
+    function formatDateFull(isoString) {
+        const d = new Date(isoString);
+        const days = ['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'];
+        const dayName = days[d.getDay()];
+        const day = d.getDate();
+        const month = d.getMonth() + 1;
+        const hours = String(d.getHours()).padStart(2, '0');
+        const mins = String(d.getMinutes()).padStart(2, '0');
+        return `${dayName} ${day}. ${month}. v ${hours}:${mins}`;
+    }
+
+    function formatDateShort(isoString) {
+        const d = new Date(isoString);
+        return `${d.getDate()}.${d.getMonth() + 1}.`;
+    }
+
+    function updateReadout(index) {
+        if (!feedsData[index]) return;
+        const item = feedsData[index];
+        document.getElementById('selectedTime').textContent = formatDateFull(item.created_at);
+        
+        const tIn = item.field1 !== null ? parseFloat(item.field1).toFixed(1) + ' °C' : '--';
+        const tOut = item.field2 !== null ? parseFloat(item.field2).toFixed(1) + ' °C' : '--';
+        
+        document.getElementById('valIndoor').textContent = tIn;
+        document.getElementById('valOutdoor').textContent = tOut;
+    }
+
+    function createChart(canvasId, labels, data, color, otherChartGetter) {
+        const ctx = document.getElementById(canvasId).getContext('2d');
+        return new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: data,
+                    borderColor: color,
+                    backgroundColor: color + '22',
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 5,
+                    pointHoverBackgroundColor: '#ffffff',
+                    fill: true,
+                    tension: 0.2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false,
+                },
+                events: ['mousemove', 'mouseout', 'click', 'touchstart', 'touchmove'],
+                onHover: (event, elements) => {
+                    if (elements && elements.length > 0) {
+                        const idx = elements[0].index;
+                        updateReadout(idx);
+                        
+                        // Synchronizace kurzoru s druhým grafem
+                        const otherChart = otherChartGetter();
+                        if (otherChart) {
+                            otherChart.setActiveElements([{ datasetIndex: 0, index: idx }]);
+                            otherChart.tooltip.setActiveElements([{ datasetIndex: 0, index: idx }], { x: 0, y: 0 });
+                            otherChart.update('none');
+                        }
+                    }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { enabled: false } // Vypnuto, protože hodnoty ukazujeme v horním boxu
+                },
+                scales: {
+                    x: {
+                        grid: { color: 'rgba(255,255,255,0.06)' },
+                        ticks: {
+                            color: '#94a3b8',
+                            maxRotation: 0,
+                            autoSkip: true,
+                            maxTicksLimit: 7,
+                            callback: function(value, index) {
+                                return formatDateShort(feedsData[index].created_at);
+                            }
+                        }
+                    },
+                    y: {
+                        grid: { color: 'rgba(255,255,255,0.06)' },
+                        ticks: { color: '#94a3b8', font: { size: 11 } }
+                    }
+                }
+            }
+        });
+    }
+
+    async function loadData() {
+        const errorBox = document.getElementById('errorBox');
+        errorBox.style.display = 'none';
+
+        let url = `https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?results=${RESULTS}`;
+        if (READ_API_KEY && READ_API_KEY !== 'SEM_VLOZTE_VAS_READ_API_KEY') {
+            url += `&api_key=${READ_API_KEY}`;
+        }
+
+        try {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`Chyba HTTP ${response.status} (zkontrolujte Read API Key)`);
+            const json = await response.json();
+            
+            feedsData = json.feeds || [];
+            if (feedsData.length === 0) throw new Error('Kanál nevrátil žádná data.');
+
+            const labels = feedsData.map(f => f.created_at);
+            const indoorData = feedsData.map(f => f.field1 !== null ? parseFloat(f.field1) : null);
+            const outdoorData = feedsData.map(f => f.field2 !== null ? parseFloat(f.field2) : null);
+
+            // Výpočet min/max za 14 dní
+            const validIn = indoorData.filter(v => v !== null && !isNaN(v));
+            const validOut = outdoorData.filter(v => v !== null && !isNaN(v));
+            if (validIn.length) {
+                document.getElementById('rangeIndoor').textContent = `Min ${Math.min(...validIn).toFixed(1)}° / Max ${Math.max(...validIn).toFixed(1)}°`;
+            }
+            if (validOut.length) {
+                document.getElementById('rangeOutdoor').textContent = `Min ${Math.min(...validOut).toFixed(1)}° / Max ${Math.max(...validOut).toFixed(1)}°`;
+            }
+
+            if (chartIn) chartIn.destroy();
+            if (chartOut) chartOut.destroy();
+
+            chartIn = createChart('chartIndoor', labels, indoorData, '#ef4444', () => chartOut);
+            chartOut = createChart('chartOutdoor', labels, outdoorData, '#38bdf8', () => chartIn);
+
+            // Zobrazí nejnovější hodnotu
+            updateReadout(feedsData.length - 1);
+
+        } catch (err) {
+            errorBox.textContent = 'Nepodařilo se načíst data: ' + err.message;
+            errorBox.style.display = 'block';
+        }
+    }
+
+    loadData();
+</script>
+</body>
+</html>
