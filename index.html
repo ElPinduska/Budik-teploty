@@ -249,18 +249,23 @@
             margin-top: 10px;
             padding-top: 10px;
             border-top: 1px solid #334155;
-            grid-template-columns: repeat(4, 1fr);
             gap: 6px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+            -webkit-overflow-scrolling: touch;
         }
         .hourly-box.open {
-            display: grid;
+            display: flex;
         }
         .hour-item {
-            background: rgba(15, 23, 42, 0.6);
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(51, 65, 85, 0.7);
             border-radius: 8px;
-            padding: 6px 4px;
+            padding: 7px 6px;
             text-align: center;
-            font-size: 0.75rem;
+            font-size: 0.74rem;
+            min-width: 56px;
+            flex: 0 0 auto;
         }
         .hour-time { color: var(--muted); margin-bottom: 2px; }
         .hour-temp { font-weight: 700; font-size: 0.85rem; margin: 2px 0; }
@@ -342,7 +347,7 @@
         <div class="weather-bar">
             <div>
                 <div class="location-title" id="weatherLocName">Lačnov (okres Vsetín)</div>
-                <div class="location-sub" id="weatherLocCoords">49.18° s. š., 18.01° v. d. • Klepněte na den pro detaily</div>
+                <div class="location-sub" id="weatherLocCoords">49.18° s. š., 18.01° v. d. • Klepněte na den pro hodinový rozpis</div>
             </div>
             <div class="loc-buttons">
                 <button class="loc-btn active" id="btnLacnov" onclick="setLacnovLocation()">Lačnov</button>
@@ -374,7 +379,6 @@
     let weatherLocation = { ...LACNOV, isGps: false };
     let weatherLoaded = false;
 
-    // Přepínání mezi stránkami
     function toggleView() {
         const errorBox = document.getElementById('errorBox');
         errorBox.style.display = 'none';
@@ -722,7 +726,7 @@
 
         document.getElementById('weatherLocName').textContent = weatherLocation.name;
         document.getElementById('weatherLocCoords').textContent =
-            `${weatherLocation.lat.toFixed(2)}° s. š., ${weatherLocation.lon.toFixed(2)}° v. d. • Klepněte na den pro detaily`;
+            `${weatherLocation.lat.toFixed(2)}° s. š., ${weatherLocation.lon.toFixed(2)}° v. d. • Klepněte na den pro hodinový rozpis`;
 
         const url = `https://api.open-meteo.com/v1/forecast?latitude=${weatherLocation.lat}&longitude=${weatherLocation.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&hourly=temperature_2m,precipitation,weather_code&timezone=Europe%2FPrague&forecast_days=7`;
 
@@ -750,10 +754,10 @@
                 const prob = daily.precipitation_probability_max[i];
                 const wind = Math.round(daily.wind_speed_10m_max[i]);
 
-                // Hodinový rozpis pro daný den (po 3 hodinách: 01, 04, 07, 10, 13, 16, 19, 22)
+                // Hodinový rozpis pro daný den po jednotlivých hodinách (00:00 až 23:00)
                 let hourlyHtml = '';
                 const startIdx = i * 24;
-                for (let h = 1; h < 24; h += 3) {
+                for (let h = 0; h < 24; h++) {
                     const idx = startIdx + h;
                     if (hourly.time[idx]) {
                         const hTime = hourly.time[idx].split('T')[1];
@@ -788,7 +792,7 @@
                                 <div class="day-meta">💧 ${rain.toFixed(1)} mm (${prob}%) • 💨 ${wind} km/h</div>
                             </div>
                         </div>
-                        <div class="hourly-box" id="dayDetail_${i}">
+                        <div class="hourly-box" id="dayDetail_${i}" onclick="event.stopPropagation()">
                             ${hourlyHtml}
                         </div>
                     </div>
