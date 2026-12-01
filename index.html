@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Budík – Teploty</title>
+    <title>Budík – Teploty & Počasí</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
@@ -13,6 +13,7 @@
             --muted: #94a3b8;
             --indoor: #ef4444;
             --outdoor: #38bdf8;
+            --accent: #3b82f6;
         }
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
         body {
@@ -28,21 +29,33 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
             margin-bottom: 10px;
         }
-        h1 { font-size: 1.1rem; font-weight: 600; }
-        button.refresh-btn {
+        h1 { font-size: 1.05rem; font-weight: 600; white-space: nowrap; }
+        .header-actions {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        button.nav-btn {
             background: var(--card);
             color: var(--text);
             border: 1px solid #334155;
-            padding: 6px 12px;
+            padding: 6px 10px;
             border-radius: 8px;
-            font-size: 0.85rem;
+            font-size: 0.82rem;
+            font-weight: 500;
             cursor: pointer;
+            white-space: nowrap;
         }
-        button.refresh-btn:active { background: #334155; }
+        button.nav-btn.primary {
+            background: #1d4ed8;
+            border-color: #2563eb;
+        }
+        button.nav-btn:active { opacity: 0.8; }
         
-        /* Horní informační panel */
+        /* Horní informační panel (Teploty) */
         .readout {
             background: var(--card);
             border-radius: 12px;
@@ -124,16 +137,12 @@
             border-radius: 6px;
             font-size: 0.75rem;
             cursor: pointer;
-            transition: background 0.15s, border-color 0.15s;
         }
         .minmax-btn:active {
             background: #334155;
-            border-color: #64748b;
             color: var(--text);
         }
-        .minmax-btn strong {
-            color: var(--text);
-        }
+        .minmax-btn strong { color: var(--text); }
 
         .canvas-wrap {
             position: relative;
@@ -150,72 +159,198 @@
             margin-bottom: 10px;
             display: none;
         }
+
+        /* ================= POČASÍ ================= */
+        .weather-bar {
+            background: var(--card);
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 10px 12px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .location-title {
+            font-size: 0.95rem;
+            font-weight: 600;
+        }
+        .location-sub {
+            font-size: 0.75rem;
+            color: var(--muted);
+        }
+        .loc-buttons {
+            display: flex;
+            gap: 6px;
+        }
+        .loc-btn {
+            background: #0f172a;
+            color: var(--text);
+            border: 1px solid #475569;
+            padding: 5px 9px;
+            border-radius: 7px;
+            font-size: 0.78rem;
+            cursor: pointer;
+        }
+        .loc-btn.active {
+            background: #1d4ed8;
+            border-color: #3b82f6;
+        }
+        .day-card {
+            background: var(--card);
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 11px 12px;
+            margin-bottom: 8px;
+            cursor: pointer;
+        }
+        .day-main {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .day-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .weather-icon {
+            font-size: 1.6rem;
+            width: 32px;
+            text-align: center;
+        }
+        .day-name {
+            font-size: 0.92rem;
+            font-weight: 600;
+        }
+        .day-desc {
+            font-size: 0.78rem;
+            color: var(--muted);
+        }
+        .day-right {
+            text-align: right;
+        }
+        .day-temps {
+            font-size: 0.95rem;
+            font-weight: 700;
+        }
+        .temp-max { color: #f87171; }
+        .temp-min { color: #38bdf8; }
+        .day-meta {
+            font-size: 0.74rem;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+        .hourly-box {
+            display: none;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #334155;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
+        .hourly-box.open {
+            display: grid;
+        }
+        .hour-item {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 8px;
+            padding: 6px 4px;
+            text-align: center;
+            font-size: 0.75rem;
+        }
+        .hour-time { color: var(--muted); margin-bottom: 2px; }
+        .hour-temp { font-weight: 700; font-size: 0.85rem; margin: 2px 0; }
+        .hour-rain { color: #7dd3fc; font-size: 0.7rem; }
+        .hidden { display: none !important; }
     </style>
 </head>
 <body>
 
     <div class="header">
-        <h1>Budík – historie teplot</h1>
-        <button class="refresh-btn" onclick="loadData()">Obnovit</button>
+        <h1 id="pageTitle">Budík – historie teplot</h1>
+        <div class="header-actions">
+            <button class="nav-btn primary" id="switchViewBtn" onclick="toggleView()">Předpověď ➔</button>
+            <button class="nav-btn" onclick="refreshCurrentView()">Obnovit</button>
+        </div>
     </div>
 
     <div id="errorBox" class="error"></div>
 
-    <!-- Pevný panel nahoře -->
-    <div class="readout">
-        <div class="readout-time" id="selectedTime">Načítám data...</div>
-        <div class="readout-values">
-            <div class="val-box">
-                <div class="val-label">Doma</div>
-                <div class="val-num indoor-color" id="valIndoor">-- °C</div>
+    <!-- ================= POHLED 1: TEPLOTY Z BUDÍKU ================= -->
+    <div id="tempsView">
+        <div class="readout">
+            <div class="readout-time" id="selectedTime">Načítám data...</div>
+            <div class="readout-values">
+                <div class="val-box">
+                    <div class="val-label">Doma</div>
+                    <div class="val-num indoor-color" id="valIndoor">-- °C</div>
+                </div>
+                <div class="val-box">
+                    <div class="val-label">Venku</div>
+                    <div class="val-num outdoor-color" id="valOutdoor">-- °C</div>
+                </div>
             </div>
-            <div class="val-box">
-                <div class="val-label">Venku</div>
-                <div class="val-num outdoor-color" id="valOutdoor">-- °C</div>
+        </div>
+
+        <div class="chart-card">
+            <div class="chart-header">
+                <div class="title-group">
+                    <span>Teplota Doma</span>
+                    <select class="period-select" id="selectIndoor" onchange="changePeriod(this.value)">
+                        <option value="24h">24 hod</option>
+                        <option value="7d">Týden</option>
+                        <option value="14d" selected>14 dní</option>
+                        <option value="30d">Měsíc</option>
+                        <option value="90d">3 měsíce</option>
+                        <option value="180d">6 měsíců</option>
+                    </select>
+                </div>
+                <div class="minmax-group" id="rangeIndoor"></div>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="chartIndoor"></canvas>
+            </div>
+        </div>
+
+        <div class="chart-card">
+            <div class="chart-header">
+                <div class="title-group">
+                    <span>Teplota Venku</span>
+                    <select class="period-select" id="selectOutdoor" onchange="changePeriod(this.value)">
+                        <option value="24h">24 hod</option>
+                        <option value="7d">Týden</option>
+                        <option value="14d" selected>14 dní</option>
+                        <option value="30d">Měsíc</option>
+                        <option value="90d">3 měsíce</option>
+                        <option value="180d">6 měsíců</option>
+                    </select>
+                </div>
+                <div class="minmax-group" id="rangeOutdoor"></div>
+            </div>
+            <div class="canvas-wrap">
+                <canvas id="chartOutdoor"></canvas>
             </div>
         </div>
     </div>
 
-    <!-- Graf Doma -->
-    <div class="chart-card">
-        <div class="chart-header">
-            <div class="title-group">
-                <span>Teplota Doma</span>
-                <select class="period-select" id="selectIndoor" onchange="changePeriod(this.value)">
-                    <option value="24h">24 hod</option>
-                    <option value="7d">Týden</option>
-                    <option value="14d" selected>14 dní</option>
-                    <option value="30d">Měsíc</option>
-                    <option value="90d">3 měsíce</option>
-                    <option value="180d">6 měsíců</option>
-                </select>
+    <!-- ================= POHLED 2: PŘEDPOVĚĎ POČASÍ ================= -->
+    <div id="weatherView" class="hidden">
+        <div class="weather-bar">
+            <div>
+                <div class="location-title" id="weatherLocName">Lačnov (okres Vsetín)</div>
+                <div class="location-sub" id="weatherLocCoords">49.18° s. š., 18.01° v. d. • Klepněte na den pro detaily</div>
             </div>
-            <div class="minmax-group" id="rangeIndoor"></div>
+            <div class="loc-buttons">
+                <button class="loc-btn active" id="btnLacnov" onclick="setLacnovLocation()">Lačnov</button>
+                <button class="loc-btn" id="btnGps" onclick="useGpsLocation()">📍 Moje poloha</button>
+            </div>
         </div>
-        <div class="canvas-wrap">
-            <canvas id="chartIndoor"></canvas>
-        </div>
-    </div>
 
-    <!-- Graf Venku -->
-    <div class="chart-card">
-        <div class="chart-header">
-            <div class="title-group">
-                <span>Teplota Venku</span>
-                <select class="period-select" id="selectOutdoor" onchange="changePeriod(this.value)">
-                    <option value="24h">24 hod</option>
-                    <option value="7d">Týden</option>
-                    <option value="14d" selected>14 dní</option>
-                    <option value="30d">Měsíc</option>
-                    <option value="90d">3 měsíce</option>
-                    <option value="180d">6 měsíců</option>
-                </select>
-            </div>
-            <div class="minmax-group" id="rangeOutdoor"></div>
-        </div>
-        <div class="canvas-wrap">
-            <canvas id="chartOutdoor"></canvas>
-        </div>
+        <div id="forecastList"></div>
     </div>
 
 <script>
@@ -223,16 +358,52 @@
     const CHANNEL_ID = '3466220';
     const READ_API_KEY = '88ZP72JXCFW5J0Z2'.trim();
 
-    // Filtry pro reálné teploty (ignoruje úlety z experimentů)
     const INDOOR_MIN = 15, INDOOR_MAX = 40;
     const OUTDOOR_MIN = -35, OUTDOOR_MAX = 45;
+
+    // Výchozí souřadnice: Lačnov, okres Vsetín
+    const LACNOV = { name: 'Lačnov (okres Vsetín)', lat: 49.1764, lon: 18.0125 };
     // =============================================
 
+    let activeView = 'temps'; // 'temps' nebo 'weather'
     let currentPeriod = '14d';
     let chartIn = null;
     let chartOut = null;
     let feedsData = [];
 
+    let weatherLocation = { ...LACNOV, isGps: false };
+    let weatherLoaded = false;
+
+    // Přepínání mezi stránkami
+    function toggleView() {
+        const errorBox = document.getElementById('errorBox');
+        errorBox.style.display = 'none';
+
+        if (activeView === 'temps') {
+            activeView = 'weather';
+            document.getElementById('tempsView').classList.add('hidden');
+            document.getElementById('weatherView').classList.remove('hidden');
+            document.getElementById('pageTitle').textContent = 'Předpověď počasí';
+            document.getElementById('switchViewBtn').textContent = '⬅ Teploty';
+            if (!weatherLoaded) loadWeather();
+        } else {
+            activeView = 'temps';
+            document.getElementById('weatherView').classList.add('hidden');
+            document.getElementById('tempsView').classList.remove('hidden');
+            document.getElementById('pageTitle').textContent = 'Budík – historie teplot';
+            document.getElementById('switchViewBtn').textContent = 'Předpověď ➔';
+        }
+    }
+
+    function refreshCurrentView() {
+        if (activeView === 'temps') {
+            loadData();
+        } else {
+            loadWeather();
+        }
+    }
+
+    // ================= ČÁST 1: TEPLOTY Z BUDÍKU =================
     const verticalLinePlugin = {
         id: 'verticalLine',
         afterDraw: (chart) => {
@@ -271,34 +442,19 @@
         return num;
     }
 
-    // Seskupí surová data po dnech a spočítá čistý průměr z platných hodnot
     function aggregateDailyAverages(rawFeeds) {
         const dailyMap = new Map();
-
         rawFeeds.forEach(f => {
             const d = new Date(f.created_at);
             const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
             if (!dailyMap.has(dateKey)) {
-                dailyMap.set(dateKey, {
-                    created_at: f.created_at,
-                    inSum: 0, inCount: 0,
-                    outSum: 0, outCount: 0
-                });
+                dailyMap.set(dateKey, { created_at: f.created_at, inSum: 0, inCount: 0, outSum: 0, outCount: 0 });
             }
-
             const entry = dailyMap.get(dateKey);
             const tIn = parseValidTemp(f.field1, INDOOR_MIN, INDOOR_MAX);
             const tOut = parseValidTemp(f.field2, OUTDOOR_MIN, OUTDOOR_MAX);
-
-            if (tIn !== null) {
-                entry.inSum += tIn;
-                entry.inCount++;
-            }
-            if (tOut !== null) {
-                entry.outSum += tOut;
-                entry.outCount++;
-            }
+            if (tIn !== null) { entry.inSum += tIn; entry.inCount++; }
+            if (tOut !== null) { entry.outSum += tOut; entry.outCount++; }
         });
 
         const result = [];
@@ -311,7 +467,6 @@
                 outCount: entry.outCount
             });
         });
-
         return result;
     }
 
@@ -337,9 +492,7 @@
 
     function formatAxisLabel(isoString) {
         const d = new Date(isoString);
-        if (currentPeriod === '24h') {
-            return `${String(d.getHours()).padStart(2, '0')}:00`;
-        }
+        if (currentPeriod === '24h') return `${String(d.getHours()).padStart(2, '0')}:00`;
         return `${d.getDate()}.${d.getMonth() + 1}.`;
     }
 
@@ -347,18 +500,13 @@
         if (!feedsData[index]) return;
         const item = feedsData[index];
         document.getElementById('selectedTime').textContent = formatDateFull(item);
-        
-        const tIn = item.field1 !== null ? parseFloat(item.field1).toFixed(1) + ' °C' : '--';
-        const tOut = item.field2 !== null ? parseFloat(item.field2).toFixed(1) + ' °C' : '--';
-        
-        document.getElementById('valIndoor').textContent = tIn;
-        document.getElementById('valOutdoor').textContent = tOut;
+        document.getElementById('valIndoor').textContent = item.field1 !== null ? parseFloat(item.field1).toFixed(1) + ' °C' : '--';
+        document.getElementById('valOutdoor').textContent = item.field2 !== null ? parseFloat(item.field2).toFixed(1) + ' °C' : '--';
     }
 
     function jumpToIndex(idx) {
         if (idx === null || idx < 0 || idx >= feedsData.length) return;
         updateReadout(idx);
-
         [chartIn, chartOut].forEach(chart => {
             if (chart) {
                 chart.setActiveElements([{ datasetIndex: 0, index: idx }]);
@@ -370,9 +518,7 @@
 
     function buildMinMaxButtons(containerId, dataArray) {
         const container = document.getElementById(containerId);
-        let minVal = Infinity, maxVal = -Infinity;
-        let minIdx = -1, maxIdx = -1;
-
+        let minVal = Infinity, maxVal = -Infinity, minIdx = -1, maxIdx = -1;
         dataArray.forEach((val, i) => {
             if (val !== null && !isNaN(val)) {
                 if (val < minVal) { minVal = val; minIdx = i; }
@@ -382,12 +528,8 @@
 
         if (minIdx !== -1 && maxIdx !== -1) {
             container.innerHTML = `
-                <button class="minmax-btn" onclick="jumpToIndex(${minIdx})" title="Skočit na minimum">
-                    Min <strong>${minVal.toFixed(1)}°</strong>
-                </button>
-                <button class="minmax-btn" onclick="jumpToIndex(${maxIdx})" title="Skočit na maximum">
-                    Max <strong>${maxVal.toFixed(1)}°</strong>
-                </button>
+                <button class="minmax-btn" onclick="jumpToIndex(${minIdx})">Min <strong>${minVal.toFixed(1)}°</strong></button>
+                <button class="minmax-btn" onclick="jumpToIndex(${maxIdx})">Max <strong>${maxVal.toFixed(1)}°</strong></button>
             `;
         } else {
             container.innerHTML = '';
@@ -417,16 +559,12 @@
                 responsive: true,
                 maintainAspectRatio: false,
                 animation: false,
-                interaction: {
-                    mode: 'index',
-                    intersect: false,
-                },
+                interaction: { mode: 'index', intersect: false },
                 events: ['mousemove', 'mouseout', 'click', 'touchstart', 'touchmove'],
                 onHover: (event, elements) => {
                     if (elements && elements.length > 0) {
                         const idx = elements[0].index;
                         updateReadout(idx);
-                        
                         const otherChart = otherChartGetter();
                         if (otherChart) {
                             otherChart.setActiveElements([{ datasetIndex: 0, index: idx }]);
@@ -435,10 +573,7 @@
                         }
                     }
                 },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: { enabled: false }
-                },
+                plugins: { legend: { display: false }, tooltip: { enabled: false } },
                 scales: {
                     x: {
                         grid: { color: 'rgba(255,255,255,0.06)' },
@@ -516,7 +651,6 @@
             chartOut = createChart('chartOutdoor', labels, outdoorData, '#38bdf8', () => chartIn);
 
             jumpToIndex(feedsData.length - 1);
-
         } catch (err) {
             errorBox.textContent = 'Nepodařilo se načíst data: ' + err.message;
             errorBox.style.display = 'block';
@@ -524,6 +658,158 @@
         }
     }
 
+    // ================= ČÁST 2: PŘEDPOVĚĎ POČASÍ (OPEN-METEO) =================
+    function getWeatherInfo(code) {
+        if (code === 0) return { icon: '☀️', text: 'Jasno' };
+        if (code === 1) return { icon: '🌤️', text: 'Převážně jasno' };
+        if (code === 2) return { icon: '⛅', text: 'Polojasno' };
+        if (code === 3) return { icon: '☁️', text: 'Zataženo' };
+        if (code === 45 || code === 48) return { icon: '🌫️', text: 'Mlha' };
+        if (code >= 51 && code <= 57) return { icon: '🌦️', text: 'Mrholení' };
+        if (code >= 61 && code <= 65) return { icon: '🌧️', text: 'Déšť' };
+        if (code === 66 || code === 67) return { icon: '🌧️', text: 'Mrznoucí déšť' };
+        if (code >= 71 && code <= 77) return { icon: '❄️', text: 'Sněžení' };
+        if (code >= 80 && code <= 82) return { icon: '🌦️', text: 'Přeháňky' };
+        if (code === 85 || code === 86) return { icon: '🌨️', text: 'Sněhové přeháňky' };
+        if (code >= 95) return { icon: '⛈️', text: 'Bouřky' };
+        return { icon: '🌡️', text: 'Proměnlivo' };
+    }
+
+    function setLacnovLocation() {
+        weatherLocation = { ...LACNOV, isGps: false };
+        document.getElementById('btnLacnov').classList.add('active');
+        document.getElementById('btnGps').classList.remove('active');
+        loadWeather();
+    }
+
+    function useGpsLocation() {
+        const errorBox = document.getElementById('errorBox');
+        errorBox.style.display = 'none';
+
+        if (!navigator.geolocation) {
+            errorBox.textContent = 'Tento prohlížeč nepodporuje zjištění polohy.';
+            errorBox.style.display = 'block';
+            return;
+        }
+
+        document.getElementById('weatherLocName').textContent = 'Zjišťuji polohu...';
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                weatherLocation = {
+                    name: 'Aktuální poloha (GPS)',
+                    lat: pos.coords.latitude,
+                    lon: pos.coords.longitude,
+                    isGps: true
+                };
+                document.getElementById('btnGps').classList.add('active');
+                document.getElementById('btnLacnov').classList.remove('active');
+                loadWeather();
+            },
+            (err) => {
+                errorBox.textContent = 'Nepodařilo se získat polohu (zkontrolujte oprávnění GPS). Zobrazuji Lačnov.';
+                errorBox.style.display = 'block';
+                setLacnovLocation();
+            },
+            { timeout: 8000 }
+        );
+    }
+
+    async function loadWeather() {
+        const errorBox = document.getElementById('errorBox');
+        errorBox.style.display = 'none';
+        const list = document.getElementById('forecastList');
+        list.innerHTML = '<div class="readout-time">Načítám předpověď počasí...</div>';
+
+        document.getElementById('weatherLocName').textContent = weatherLocation.name;
+        document.getElementById('weatherLocCoords').textContent =
+            `${weatherLocation.lat.toFixed(2)}° s. š., ${weatherLocation.lon.toFixed(2)}° v. d. • Klepněte na den pro detaily`;
+
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${weatherLocation.lat}&longitude=${weatherLocation.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&hourly=temperature_2m,precipitation,weather_code&timezone=Europe%2FPrague&forecast_days=7`;
+
+        try {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`Chyba serveru počasí (${res.status})`);
+            const data = await res.json();
+
+            const daily = data.daily;
+            const hourly = data.hourly;
+            const dayNames = ['Neděle', 'Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota'];
+
+            let html = '';
+            for (let i = 0; i < daily.time.length; i++) {
+                const dateStr = daily.time[i];
+                const d = new Date(dateStr + 'T12:00:00');
+                let title = `${dayNames[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.`;
+                if (i === 0) title = `Dnes (${d.getDate()}.${d.getMonth() + 1}.)`;
+                if (i === 1) title = `Zítra (${d.getDate()}.${d.getMonth() + 1}.)`;
+
+                const info = getWeatherInfo(daily.weather_code[i]);
+                const tMax = Math.round(daily.temperature_2m_max[i]);
+                const tMin = Math.round(daily.temperature_2m_min[i]);
+                const rain = daily.precipitation_sum[i];
+                const prob = daily.precipitation_probability_max[i];
+                const wind = Math.round(daily.wind_speed_10m_max[i]);
+
+                // Hodinový rozpis pro daný den (po 3 hodinách: 01, 04, 07, 10, 13, 16, 19, 22)
+                let hourlyHtml = '';
+                const startIdx = i * 24;
+                for (let h = 1; h < 24; h += 3) {
+                    const idx = startIdx + h;
+                    if (hourly.time[idx]) {
+                        const hTime = hourly.time[idx].split('T')[1];
+                        const hTemp = Math.round(hourly.temperature_2m[idx]);
+                        const hRain = hourly.precipitation[idx];
+                        const hIcon = getWeatherInfo(hourly.weather_code[idx]).icon;
+                        hourlyHtml += `
+                            <div class="hour-item">
+                                <div class="hour-time">${hTime}</div>
+                                <div>${hIcon}</div>
+                                <div class="hour-temp">${hTemp}°</div>
+                                <div class="hour-rain">${hRain > 0 ? hRain.toFixed(1) + ' mm' : '-'}</div>
+                            </div>
+                        `;
+                    }
+                }
+
+                html += `
+                    <div class="day-card" onclick="toggleDayDetails(${i})">
+                        <div class="day-main">
+                            <div class="day-left">
+                                <div class="weather-icon">${info.icon}</div>
+                                <div>
+                                    <div class="day-name">${title}</div>
+                                    <div class="day-desc">${info.text}</div>
+                                </div>
+                            </div>
+                            <div class="day-right">
+                                <div class="day-temps">
+                                    <span class="temp-max">${tMax}°</span> / <span class="temp-min">${tMin}°</span>
+                                </div>
+                                <div class="day-meta">💧 ${rain.toFixed(1)} mm (${prob}%) • 💨 ${wind} km/h</div>
+                            </div>
+                        </div>
+                        <div class="hourly-box" id="dayDetail_${i}">
+                            ${hourlyHtml}
+                        </div>
+                    </div>
+                `;
+            }
+
+            list.innerHTML = html;
+            weatherLoaded = true;
+        } catch (err) {
+            errorBox.textContent = 'Nepodařilo se načíst předpověď: ' + err.message;
+            errorBox.style.display = 'block';
+            list.innerHTML = '';
+        }
+    }
+
+    function toggleDayDetails(dayIdx) {
+        const el = document.getElementById(`dayDetail_${dayIdx}`);
+        if (el) el.classList.toggle('open');
+    }
+
+    // Výchozí načtení teplot z budíku
     loadData();
 </script>
 </body>
