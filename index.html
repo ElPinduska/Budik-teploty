@@ -3,7 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Budík & Počasí">
     <title>Budík – Teploty & Počasí</title>
+
+    <!-- Tematická SVG ikona (teploměr + slunce/mrak) -->
+    <link id="faviconLink" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ccircle cx='44' cy='20' r='9' fill='%23f59e0b'/%3E%3Cpath d='M34 33a8 8 0 0 1 15-3 6.5 6.5 0 0 1 2 12.7H34a6.8 6.8 0 0 1 0-13.6z' fill='%2394a3b8'/%3E%3Crect x='17' y='12' width='8' height='28' rx='4' fill='%23e2e8f0'/%3E%3Crect x='19.5' y='21' width='3' height='19' fill='%23ef4444'/%3E%3Ccircle cx='21' cy='43' r='7.5' fill='%23ef4444'/%3E%3C/svg%3E">
+    <link id="appleIconLink" rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ccircle cx='44' cy='20' r='9' fill='%23f59e0b'/%3E%3Cpath d='M34 33a8 8 0 0 1 15-3 6.5 6.5 0 0 1 2 12.7H34a6.8 6.8 0 0 1 0-13.6z' fill='%2394a3b8'/%3E%3Crect x='17' y='12' width='8' height='28' rx='4' fill='%23e2e8f0'/%3E%3Crect x='19.5' y='21' width='3' height='19' fill='%23ef4444'/%3E%3Ccircle cx='21' cy='43' r='7.5' fill='%23ef4444'/%3E%3C/svg%3E">
+
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
@@ -32,11 +41,29 @@
             gap: 8px;
             margin-bottom: 10px;
         }
-        h1 { font-size: 1.05rem; font-weight: 600; white-space: nowrap; }
+        .title-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+        .header-theme-icon {
+            font-size: 1.25rem;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        h1 {
+            font-size: 1.02rem;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
         .header-actions {
             display: flex;
             gap: 6px;
             align-items: center;
+            flex-shrink: 0;
         }
         button.nav-btn {
             background: var(--card);
@@ -276,7 +303,10 @@
 <body>
 
     <div class="header">
-        <h1 id="pageTitle">Budík – historie teplot</h1>
+        <div class="title-wrap">
+            <span class="header-theme-icon" id="headerThemeIcon">🌡️</span>
+            <h1 id="pageTitle">Budík – historie teplot</h1>
+        </div>
         <div class="header-actions">
             <button class="nav-btn primary" id="switchViewBtn" onclick="toggleView()">Předpověď ➔</button>
             <button class="nav-btn" onclick="refreshCurrentView()">Obnovit</button>
@@ -378,7 +408,65 @@
 
     let weatherLocation = { ...LACNOV, isGps: false };
     let weatherLoaded = false;
+    let currentWeatherIcon = '⛅';
 
+    // ================= PWA & DYNAMICKÁ IKONA =================
+    function setFaviconEmoji(emoji) {
+        const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230f172a'/><text x='50%' y='54%' dominant-baseline='middle' text-anchor='middle' font-size='40'>${emoji}</text></svg>`;
+        const url = 'data:image/svg+xml,' + encodeURIComponent(svg);
+        const fav = document.getElementById('faviconLink');
+        if (fav) fav.href = url;
+    }
+
+    function updateThemeIndicator() {
+        const iconEl = document.getElementById('headerThemeIcon');
+        if (activeView === 'temps') {
+            if (iconEl) iconEl.textContent = '🌡️';
+            setFaviconEmoji('🌡️');
+        } else {
+            if (iconEl) iconEl.textContent = currentWeatherIcon;
+            setFaviconEmoji(currentWeatherIcon);
+        }
+    }
+
+    (function initPwa() {
+        const appIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><circle cx="352" cy="160" r="72" fill="#f59e0b"/><path d="M272 264a64 64 0 0 1 120-24 52 52 0 0 1 16 101.6H272a54.4 54.4 0 0 1 0-108.8z" fill="#94a3b8"/><rect x="136" y="96" width="64" height="224" rx="32" fill="#e2e8f0"/><rect x="156" y="168" width="24" height="152" fill="#ef4444"/><circle cx="168" cy="344" r="60" fill="#ef4444"/></svg>`;
+        const iconDataUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(appIconSvg)));
+
+        const manifest = {
+            name: 'Budík – Teploty & Počasí',
+            short_name: 'Budík & Počasí',
+            description: 'Teploty z budíku ThingSpeak a předpověď počasí pro Lačnov',
+            start_url: './',
+            scope: './',
+            display: 'standalone',
+            background_color: '#0f172a',
+            theme_color: '#0f172a',
+            icons: [
+                { src: iconDataUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any' },
+                { src: iconDataUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+            ]
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestUrl = URL.createObjectURL(manifestBlob);
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = manifestUrl;
+        document.head.appendChild(link);
+
+        if ('serviceWorker' in navigator) {
+            const swCode = `
+                self.addEventListener('install', (e) => self.skipWaiting());
+                self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+            `;
+            const swBlob = new Blob([swCode], { type: 'application/javascript' });
+            const swUrl = URL.createObjectURL(swBlob);
+            navigator.serviceWorker.register(swUrl).catch(() => {});
+        }
+    })();
+
+    // Přepínání mezi stránkami
     function toggleView() {
         const errorBox = document.getElementById('errorBox');
         errorBox.style.display = 'none';
@@ -389,6 +477,7 @@
             document.getElementById('weatherView').classList.remove('hidden');
             document.getElementById('pageTitle').textContent = 'Předpověď počasí';
             document.getElementById('switchViewBtn').textContent = '⬅ Teploty';
+            updateThemeIndicator();
             if (!weatherLoaded) loadWeather();
         } else {
             activeView = 'temps';
@@ -396,6 +485,7 @@
             document.getElementById('tempsView').classList.remove('hidden');
             document.getElementById('pageTitle').textContent = 'Budík – historie teplot';
             document.getElementById('switchViewBtn').textContent = 'Předpověď ➔';
+            updateThemeIndicator();
         }
     }
 
@@ -739,6 +829,11 @@
             const hourly = data.hourly;
             const dayNames = ['Neděle', 'Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota'];
 
+            if (daily.weather_code && daily.weather_code.length > 0) {
+                currentWeatherIcon = getWeatherInfo(daily.weather_code[0]).icon;
+                if (activeView === 'weather') updateThemeIndicator();
+            }
+
             let html = '';
             for (let i = 0; i < daily.time.length; i++) {
                 const dateStr = daily.time[i];
@@ -754,7 +849,6 @@
                 const prob = daily.precipitation_probability_max[i];
                 const wind = Math.round(daily.wind_speed_10m_max[i]);
 
-                // Hodinový rozpis pro daný den po jednotlivých hodinách (00:00 až 23:00)
                 let hourlyHtml = '';
                 const startIdx = i * 24;
                 for (let h = 0; h < 24; h++) {
@@ -813,7 +907,7 @@
         if (el) el.classList.toggle('open');
     }
 
-    // Výchozí načtení teplot z budíku
+    updateThemeIndicator();
     loadData();
 </script>
 </body>
