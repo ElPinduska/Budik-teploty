@@ -258,6 +258,11 @@
             font-size: 0.78rem;
             color: var(--muted);
         }
+        .day-feels {
+            font-size: 0.73rem;
+            color: #cbd5e1;
+            margin-top: 2px;
+        }
         .day-right {
             text-align: right;
         }
@@ -292,11 +297,12 @@
             padding: 7px 6px;
             text-align: center;
             font-size: 0.74rem;
-            min-width: 56px;
+            min-width: 64px;
             flex: 0 0 auto;
         }
         .hour-time { color: var(--muted); margin-bottom: 2px; }
         .hour-temp { font-weight: 700; font-size: 0.85rem; margin: 2px 0; }
+        .hour-feels { color: #cbd5e1; font-size: 0.69rem; margin-bottom: 2px; }
         .hour-rain { color: #7dd3fc; font-size: 0.7rem; }
         .hidden { display: none !important; }
     </style>
@@ -786,7 +792,7 @@
         document.getElementById('weatherLocCoords').textContent =
             `${weatherLocation.lat.toFixed(2)}° s. š., ${weatherLocation.lon.toFixed(2)}° v. d. • Klepněte na den pro hodinový rozpis`;
 
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${weatherLocation.lat}&longitude=${weatherLocation.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&hourly=temperature_2m,precipitation,weather_code&timezone=Europe%2FPrague&forecast_days=7`;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${weatherLocation.lat}&longitude=${weatherLocation.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&hourly=temperature_2m,apparent_temperature,pressure_msl,precipitation,weather_code&timezone=Europe%2FPrague&forecast_days=7`;
 
         try {
             const res = await fetch(url);
@@ -813,17 +819,31 @@
                 const info = getWeatherInfo(daily.weather_code[i]);
                 const tMax = Math.round(daily.temperature_2m_max[i]);
                 const tMin = Math.round(daily.temperature_2m_min[i]);
+                const feelsMax = Math.round(daily.apparent_temperature_max[i]);
+                const feelsMin = Math.round(daily.apparent_temperature_min[i]);
                 const rain = daily.precipitation_sum[i];
                 const prob = daily.precipitation_probability_max[i];
                 const wind = Math.round(daily.wind_speed_10m_max[i]);
 
-                let hourlyHtml = '';
+                // Průměrný tlak za daný den z hodinových hodnot
                 const startIdx = i * 24;
+                let pSum = 0, pCount = 0;
+                for (let h = 0; h < 24; h++) {
+                    const pVal = hourly.pressure_msl?.[startIdx + h];
+                    if (typeof pVal === 'number' && !isNaN(pVal)) {
+                        pSum += pVal;
+                        pCount++;
+                    }
+                }
+                const avgPressure = pCount > 0 ? Math.round(pSum / pCount) : null;
+
+                let hourlyHtml = '';
                 for (let h = 0; h < 24; h++) {
                     const idx = startIdx + h;
                     if (hourly.time[idx]) {
                         const hTime = hourly.time[idx].split('T')[1];
                         const hTemp = Math.round(hourly.temperature_2m[idx]);
+                        const hFeels = Math.round(hourly.apparent_temperature[idx]);
                         const hRain = hourly.precipitation[idx];
                         const hIcon = getWeatherInfo(hourly.weather_code[idx]).icon;
                         hourlyHtml += `
@@ -831,6 +851,7 @@
                                 <div class="hour-time">${hTime}</div>
                                 <div>${hIcon}</div>
                                 <div class="hour-temp">${hTemp}°</div>
+                                <div class="hour-feels">pocit. ${hFeels}°</div>
                                 <div class="hour-rain">${hRain > 0 ? hRain.toFixed(1) + ' mm' : '-'}</div>
                             </div>
                         `;
@@ -845,6 +866,7 @@
                                 <div>
                                     <div class="day-name">${title}</div>
                                     <div class="day-desc">${info.text}</div>
+                                    <div class="day-feels">Pocitově: ${feelsMax}° / ${feelsMin}°${avgPressure !== null ? ` • Tlak: ${avgPressure} hPa` : ''}</div>
                                 </div>
                             </div>
                             <div class="day-right">
