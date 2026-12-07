@@ -342,7 +342,7 @@
             <div class="chart-header">
                 <div class="title-group">
                     <span>Teplota Doma</span>
-                    <select class="period-select" id="selectIndoor" onchange="changePeriod(this.value)">
+                    <select class="period-select" id="selectIndoor" autocomplete="off" onchange="changePeriod(this.value)">
                         <option value="24h">24 hod</option>
                         <option value="7d">Týden</option>
                         <option value="14d" selected>14 dní</option>
@@ -362,7 +362,7 @@
             <div class="chart-header">
                 <div class="title-group">
                     <span>Teplota Venku</span>
-                    <select class="period-select" id="selectOutdoor" onchange="changePeriod(this.value)">
+                    <select class="period-select" id="selectOutdoor" autocomplete="off" onchange="changePeriod(this.value)">
                         <option value="24h">24 hod</option>
                         <option value="7d">Týden</option>
                         <option value="14d" selected>14 dní</option>
@@ -403,6 +403,8 @@
     const INDOOR_MIN = 15, INDOOR_MAX = 40;
     const OUTDOOR_MIN = -35, OUTDOOR_MAX = 45;
 
+    const VALID_PERIODS = ['24h', '7d', '14d', '30d', '90d', '180d'];
+
     // Výchozí souřadnice: Lačnov, okres Vsetín
     const LACNOV = { name: 'Lačnov (okres Vsetín)', lat: 49.1764, lon: 18.0125 };
     // =============================================
@@ -412,6 +414,7 @@
     let chartIn = null;
     let chartOut = null;
     let feedsData = [];
+    let loadSeq = 0;
 
     let weatherLocation = { ...LACNOV, isGps: false };
     let weatherLoaded = false;
@@ -460,11 +463,13 @@
             document.getElementById('pageTitle').textContent = 'Budík – historie teplot';
             document.getElementById('switchViewBtn').textContent = 'Předpověď ➔';
             updateThemeIndicator();
+            syncPeriodSelects();
         }
     }
 
     function refreshCurrentView() {
         if (activeView === 'temps') {
+            syncPeriodFromDom();
             loadData();
         } else {
             loadWeather();
@@ -496,10 +501,27 @@
     };
     Chart.register(verticalLinePlugin);
 
+    function normalizePeriod(val) {
+        return VALID_PERIODS.includes(val) ? val : '14d';
+    }
+
+    function syncPeriodSelects() {
+        const selIn = document.getElementById('selectIndoor');
+        const selOut = document.getElementById('selectOutdoor');
+        if (selIn) selIn.value = currentPeriod;
+        if (selOut) selOut.value = currentPeriod;
+    }
+
+    function syncPeriodFromDom() {
+        const selIn = document.getElementById('selectIndoor');
+        const domVal = selIn ? selIn.value : currentPeriod;
+        currentPeriod = normalizePeriod(domVal);
+        syncPeriodSelects();
+    }
+
     function changePeriod(val) {
-        currentPeriod = val;
-        document.getElementById('selectIndoor').value = val;
-        document.getElementById('selectOutdoor').value = val;
+        currentPeriod = normalizePeriod(val);
+        syncPeriodSelects();
         loadData();
     }
 
@@ -508,6 +530,27 @@
         const num = parseFloat(rawVal);
         if (isNaN(num) || num < min || num > max) return null;
         return num;
+    }
+
+    function filterByPeriodWindow(rawFeeds, period) {
+        const nowMs = Date.now();
+        const hoursMap = {
+            '24h': 24,
+            '7d': 7 * 24,
+            '14d': 14 * 24,
+            '30d': 30 * 24,
+            '90d': 90 * 24,
+            '180d': 180 * 24
+        };
+        const hours = hoursMap[period] || (14 * 24);
+        const cutoffMs = nowMs - hours * 3600 * 1000;
+
+        const filtered = rawFeeds.filter(f => {
+            const t = new Date(f.created_at).getTime();
+            return !isNaN(t) && t >= cutoffMs;
+        });
+
+        return filtered.length > 0 ? filtered : rawFeeds;
     }
 
     function aggregateDailyAverages(rawFeeds) {
@@ -538,11 +581,11 @@
         return result;
     }
 
-    function isDailyMode() {
-        return currentPeriod === '180d' || currentPeriod === '90d';
+    function isDailyMode(period = currentPeriod) {
+        return period === '180d' || period === '90d';
     }
 
-    function formatDateFull(item) {
+    function formatDateFull(item, period = currentPeriod) {
         const d = new Date(item.created_at);
         const days = ['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'];
         const dayName = days[d.getDay()];
@@ -550,7 +593,7 @@
         const month = d.getMonth() + 1;
         const year = d.getFullYear();
         
-        if (isDailyMode()) {
+        if (isDailyMode(period)) {
             return `${dayName} ${day}. ${month}. ${year} (denní průměr z ${item.inCount} měření)`;
         }
         const hours = String(d.getHours()).padStart(2, '0');
@@ -558,23 +601,23 @@
         return `${dayName} ${day}. ${month}. v ${hours}:${mins}`;
     }
 
-    function formatAxisLabel(isoString) {
+    function formatAxisLabel(isoString, period = currentPeriod) {
         const d = new Date(isoString);
-        if (currentPeriod === '24h') return `${String(d.getHours()).padStart(2, '0')}:00`;
+        if (period === '24h') return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
         return `${d.getDate()}.${d.getMonth() + 1}.`;
     }
 
-    function updateReadout(index) {
+    function updateReadout(index, period = currentPeriod) {
         if (!feedsData[index]) return;
         const item = feedsData[index];
-        document.getElementById('selectedTime').textContent = formatDateFull(item);
+        document.getElementById('selectedTime').textContent = formatDateFull(item, period);
         document.getElementById('valIndoor').textContent = item.field1 !== null ? parseFloat(item.field1).toFixed(1) + ' °C' : '--';
         document.getElementById('valOutdoor').textContent = item.field2 !== null ? parseFloat(item.field2).toFixed(1) + ' °C' : '--';
     }
 
-    function jumpToIndex(idx) {
+    function jumpToIndex(idx, period = currentPeriod) {
         if (idx === null || idx < 0 || idx >= feedsData.length) return;
-        updateReadout(idx);
+        updateReadout(idx, period);
         [chartIn, chartOut].forEach(chart => {
             if (chart) {
                 chart.setActiveElements([{ datasetIndex: 0, index: idx }]);
@@ -604,7 +647,7 @@
         }
     }
 
-    function createChart(canvasId, labels, data, color, otherChartGetter) {
+    function createChart(canvasId, labels, data, color, period, otherChartGetter) {
         const ctx = document.getElementById(canvasId).getContext('2d');
         return new Chart(ctx, {
             type: 'line',
@@ -615,7 +658,7 @@
                     borderColor: color,
                     backgroundColor: color + '22',
                     borderWidth: 2,
-                    pointRadius: currentPeriod === '24h' ? 2.5 : 0,
+                    pointRadius: period === '24h' ? 2.5 : 0,
                     pointHoverRadius: 5,
                     pointHoverBackgroundColor: '#ffffff',
                     fill: true,
@@ -632,7 +675,7 @@
                 onHover: (event, elements) => {
                     if (elements && elements.length > 0) {
                         const idx = elements[0].index;
-                        updateReadout(idx);
+                        updateReadout(idx, period);
                         const otherChart = otherChartGetter();
                         if (otherChart) {
                             otherChart.setActiveElements([{ datasetIndex: 0, index: idx }]);
@@ -652,7 +695,7 @@
                             maxTicksLimit: 6,
                             callback: function(value) {
                                 const rawLabel = this.getLabelForValue(value);
-                                return rawLabel ? formatAxisLabel(rawLabel) : '';
+                                return rawLabel ? formatAxisLabel(rawLabel, period) : '';
                             }
                         }
                     },
@@ -665,8 +708,8 @@
         });
     }
 
-    function getApiParams() {
-        switch (currentPeriod) {
+    function getApiParams(period = currentPeriod) {
+        switch (period) {
             case '24h':  return 'days=1';
             case '7d':   return 'days=7';
             case '14d':  return 'days=14';
@@ -678,11 +721,15 @@
     }
 
     async function loadData() {
+        syncPeriodFromDom();
+        const requestPeriod = currentPeriod;
+        const seq = ++loadSeq;
+
         const errorBox = document.getElementById('errorBox');
         errorBox.style.display = 'none';
         document.getElementById('selectedTime').textContent = 'Načítám data...';
 
-        let url = `https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?${getApiParams()}`;
+        let url = `https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?${getApiParams(requestPeriod)}`;
         if (READ_API_KEY && READ_API_KEY !== 'SEM_VLOZTE_VAS_READ_API_KEY') {
             url += `&api_key=${READ_API_KEY}`;
         }
@@ -691,14 +738,18 @@
             const response = await fetch(url);
             if (!response.ok) throw new Error(`Chyba HTTP ${response.status} (zkontrolujte Read API Key)`);
             const json = await response.json();
+
+            if (seq !== loadSeq) return;
             
             const rawFeeds = json.feeds || [];
             if (rawFeeds.length === 0) throw new Error('Kanál nevrátil žádná data.');
 
-            if (isDailyMode()) {
-                feedsData = aggregateDailyAverages(rawFeeds);
+            const windowedFeeds = filterByPeriodWindow(rawFeeds, requestPeriod);
+
+            if (isDailyMode(requestPeriod)) {
+                feedsData = aggregateDailyAverages(windowedFeeds);
             } else {
-                feedsData = rawFeeds.map(f => ({
+                feedsData = windowedFeeds.map(f => ({
                     created_at: f.created_at,
                     field1: parseValidTemp(f.field1, INDOOR_MIN, INDOOR_MAX),
                     field2: parseValidTemp(f.field2, OUTDOOR_MIN, OUTDOOR_MAX)
@@ -715,11 +766,12 @@
             if (chartIn) chartIn.destroy();
             if (chartOut) chartOut.destroy();
 
-            chartIn = createChart('chartIndoor', labels, indoorData, '#ef4444', () => chartOut);
-            chartOut = createChart('chartOutdoor', labels, outdoorData, '#38bdf8', () => chartIn);
+            chartIn = createChart('chartIndoor', labels, indoorData, '#ef4444', requestPeriod, () => chartOut);
+            chartOut = createChart('chartOutdoor', labels, outdoorData, '#38bdf8', requestPeriod, () => chartIn);
 
-            jumpToIndex(feedsData.length - 1);
+            jumpToIndex(feedsData.length - 1, requestPeriod);
         } catch (err) {
+            if (seq !== loadSeq) return;
             errorBox.textContent = 'Nepodařilo se načíst data: ' + err.message;
             errorBox.style.display = 'block';
             document.getElementById('selectedTime').textContent = 'Chyba načítání';
@@ -897,8 +949,17 @@
         if (el) el.classList.toggle('open');
     }
 
+    window.addEventListener('pageshow', () => {
+        if (activeView === 'temps') {
+            syncPeriodFromDom();
+            loadData();
+        }
+    });
+
     updateThemeIndicator();
+    syncPeriodSelects();
     loadData();
 </script>
 </body>
 </html>
+```[cite: 9]
