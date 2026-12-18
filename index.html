@@ -854,6 +854,7 @@
             const daily = data.daily;
             const hourly = data.hourly;
             const dayNames = ['Neděle', 'Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota'];
+            const nowMs = Date.now() - 30 * 60 * 1000; // nechá aktuální započatou hodinu, filtruje už uplynulé
 
             if (daily.weather_code && daily.weather_code.length > 0) {
                 currentWeatherIcon = getWeatherInfo(daily.weather_code[0]).icon;
@@ -892,8 +893,13 @@
                 let hourlyHtml = '';
                 for (let h = 0; h < 24; h++) {
                     const idx = startIdx + h;
-                    if (hourly.time[idx]) {
-                        const hTime = hourly.time[idx].split('T')[1];
+                    const isoTime = hourly.time[idx];
+                    if (isoTime) {
+                        if (i === 0) {
+                            const slotMs = new Date(`${isoTime}:00`).getTime();
+                            if (!isNaN(slotMs) && slotMs < nowMs) continue;
+                        }
+                        const hTime = isoTime.split('T')[1];
                         const hTemp = Math.round(hourly.temperature_2m[idx]);
                         const hFeels = Math.round(hourly.apparent_temperature[idx]);
                         const hRain = hourly.precipitation[idx];
@@ -908,6 +914,10 @@
                             </div>
                         `;
                     }
+                }
+
+                if (!hourlyHtml) {
+                    hourlyHtml = '<div class="readout-time">Pro dnešek už nezbývají žádné další hodiny.</div>';
                 }
 
                 html += `
